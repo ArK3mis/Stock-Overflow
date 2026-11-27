@@ -155,7 +155,13 @@ public class ProductDAO {
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            String searchKeyword = "%" + keyword.trim() + "%";
+            // Escape LIKE wildcards so "%" and "_" are searched literally
+            String escaped = keyword.trim()
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_");
+
+            String searchKeyword = "%" + escaped + "%";
 
             ps.setString(1, searchKeyword);
             ps.setString(2, searchKeyword);
@@ -187,7 +193,7 @@ public class ProductDAO {
             e.printStackTrace();
             JOptionPane.showMessageDialog(
                     null,
-                    "Unable to search products: " + e.getMessage(),
+                    "Unable to search products. Please try again.",
                     "Database Error",
                     JOptionPane.ERROR_MESSAGE
             );

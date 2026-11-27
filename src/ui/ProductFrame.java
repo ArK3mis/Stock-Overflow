@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -23,17 +24,14 @@ public class ProductFrame extends JFrame {
 
     // =====================================================
     // COLORS
+    //
+    // All colours come from Theme (60% background / 30% sidebar
+    // and table header / 10% accent on important buttons).
+    // Change them in Settings, or edit Theme.java.
     // =====================================================
 
-    private final Color NAVY = new Color(24, 39, 69);
-    private final Color BLUE = new Color(49, 112, 220);
-    private final Color LIGHT_BG = new Color(244, 247, 251);
-    private final Color WHITE = Color.WHITE;
-    private final Color DARK_TEXT = new Color(39, 50, 70);
-    private final Color GRAY_TEXT = new Color(125, 137, 155);
-    private final Color BORDER = new Color(225, 231, 239);
-    private final Color GREEN = new Color(35, 155, 105);
-    private final Color RED = new Color(220, 75, 75);
+    private static final String PAGE_PRODUCTS = "products";
+    private static final String PAGE_SETTINGS = "settings";
 
     // =====================================================
     // GUI COMPONENTS
@@ -61,6 +59,13 @@ public class ProductFrame extends JFrame {
     private JLabel lblInventoryValue;
     private JLabel lblTableCount;
 
+    // Page switching (Products / Settings)
+    private final CardLayout pageLayout = new CardLayout();
+    private JPanel pages;
+    private Ui.NavItem navProducts;
+    private Ui.NavItem navSettings;
+    private String currentPage = PAGE_PRODUCTS;
+
     // Products corresponding to the table model rows
     private List<Product> tableProducts = new ArrayList<>();
 
@@ -83,10 +88,27 @@ public class ProductFrame extends JFrame {
 
     public ProductFrame() {
 
-        setTitle("E-Commerce System | Product Management");
+        // Apply the saved theme to Swing before any component is created
+        Theme.install();
 
-        setSize(1250, 800);
-        setMinimumSize(new Dimension(1050, 680));
+        setTitle("Stock Overflow | Product Management");
+
+        // Never open taller/wider than the screen (the form was getting cut off)
+        Rectangle screen = GraphicsEnvironment
+                .getLocalGraphicsEnvironment()
+                .getMaximumWindowBounds();
+
+        setSize(
+                Math.min(1250, screen.width),
+                Math.min(800, screen.height)
+        );
+
+        setMinimumSize(
+                new Dimension(
+                        Math.min(1050, screen.width),
+                        Math.min(660, screen.height)
+                )
+        );
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
@@ -100,34 +122,85 @@ public class ProductFrame extends JFrame {
     }
 
     // =====================================================
+    // REBUILD (used when a setting changes)
+    // =====================================================
+
+    private void rebuildUi() {
+
+        String page = currentPage;
+
+        // Keep whatever was typed in the product form
+        String name = txtName.getText();
+        String unit = txtUnit.getText();
+        String price = txtPrice.getText();
+        String qty = txtQty.getText();
+
+        setContentPane(createMainPanel());
+
+        loadDropdowns();
+        loadProducts();
+
+        txtName.setText(name);
+        txtUnit.setText(unit);
+        txtPrice.setText(price);
+        txtQty.setText(qty);
+
+        showPage(page);
+
+        revalidate();
+        repaint();
+    }
+
+    // =====================================================
     // MAIN PANEL
     // =====================================================
 
     private JPanel createMainPanel() {
 
         JPanel root = new JPanel(new BorderLayout());
-        root.setBackground(LIGHT_BG);
+        root.setBackground(Theme.bg());
 
         // Sidebar
         root.add(createSidebar(), BorderLayout.WEST);
 
-        // Main content
-        JPanel mainContent = new JPanel(new BorderLayout(0, 18));
-        mainContent.setBackground(LIGHT_BG);
-        mainContent.setBorder(
-                new EmptyBorder(22, 25, 22, 25)
-        );
+        // Pages
+        pages = new JPanel(pageLayout);
+        pages.setBackground(Theme.bg());
 
-        mainContent.add(createHeader(), BorderLayout.NORTH);
-        mainContent.add(createWorkspace(), BorderLayout.CENTER);
+        pages.add(createProductsPage(), PAGE_PRODUCTS);
+        pages.add(createSettingsPage(), PAGE_SETTINGS);
 
-        root.add(mainContent, BorderLayout.CENTER);
+        root.add(pages, BorderLayout.CENTER);
+
+        showPage(PAGE_PRODUCTS);
 
         return root;
     }
 
+    private JPanel createProductsPage() {
+
+        JPanel page = new JPanel(new BorderLayout(0, 18));
+        page.setBackground(Theme.bg());
+        page.setBorder(new EmptyBorder(22, 25, 22, 25));
+
+        page.add(createHeader(), BorderLayout.NORTH);
+        page.add(createWorkspace(), BorderLayout.CENTER);
+
+        return page;
+    }
+
+    private void showPage(String page) {
+
+        currentPage = page;
+
+        pageLayout.show(pages, page);
+
+        navProducts.setActive(PAGE_PRODUCTS.equals(page));
+        navSettings.setActive(PAGE_SETTINGS.equals(page));
+    }
+
     // =====================================================
-    // SIDEBAR
+    // SIDEBAR  (the 30% colour)
     // =====================================================
 
     private JPanel createSidebar() {
@@ -135,86 +208,65 @@ public class ProductFrame extends JFrame {
         JPanel sidebar = new JPanel();
         sidebar.setLayout(new BoxLayout(sidebar, BoxLayout.Y_AXIS));
 
-        sidebar.setPreferredSize(new Dimension(220, 0));
-        sidebar.setBackground(NAVY);
+        sidebar.setPreferredSize(
+                new Dimension(Math.round(220 * Theme.textSize().scale), 0)
+        );
+        sidebar.setBackground(Theme.secondary());
         sidebar.setBorder(
                 new EmptyBorder(30, 18, 25, 18)
         );
 
         // Application name
-        JLabel lblLogo = new JLabel("SHOP");
-        lblLogo.setFont(new Font("Arial", Font.BOLD, 30));
-        lblLogo.setForeground(Color.WHITE);
-        lblLogo.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel lblLogo1 = Ui.label("STOCK", Font.BOLD, 26, Theme.onSecondary());
+        JLabel lblLogo2 = Ui.label("OVERFLOW", Font.BOLD, 26, Theme.onSecondary());
 
-        JLabel lblSystem = new JLabel("E-COMMERCE SYSTEM");
-        lblSystem.setFont(new Font("Arial", Font.BOLD, 10));
-        lblSystem.setForeground(new Color(130, 175, 255));
-        lblSystem.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel lblSystem = Ui.label(
+                "INVENTORY MANAGEMENT", Font.BOLD, 10, Theme.onSecondaryMuted()
+        );
 
-        sidebar.add(lblLogo);
-        sidebar.add(Box.createVerticalStrut(4));
+        sidebar.add(lblLogo1);
+        sidebar.add(lblLogo2);
+        sidebar.add(Box.createVerticalStrut(6));
         sidebar.add(lblSystem);
 
         sidebar.add(Box.createVerticalStrut(45));
 
         // Menu heading
-        JLabel lblMenu = new JLabel("MAIN MENU");
-        lblMenu.setFont(new Font("Arial", Font.BOLD, 10));
-        lblMenu.setForeground(new Color(145, 160, 185));
-        lblMenu.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        sidebar.add(lblMenu);
+        sidebar.add(Ui.caption("MAIN MENU", Theme.onSecondaryMuted()));
         sidebar.add(Box.createVerticalStrut(15));
 
-        // Active menu
-        JLabel lblProducts = new JLabel("  ▦   Products");
-        lblProducts.setFont(new Font("Arial", Font.BOLD, 14));
-        lblProducts.setForeground(Color.WHITE);
-        lblProducts.setOpaque(true);
-        lblProducts.setBackground(new Color(49, 112, 220));
-        lblProducts.setBorder(
-                new EmptyBorder(13, 10, 13, 10)
-        );
-        lblProducts.setAlignmentX(Component.LEFT_ALIGNMENT);
-        lblProducts.setMaximumSize(
-                new Dimension(Integer.MAX_VALUE, 45)
-        );
+        // Menu items
+        navProducts = new Ui.NavItem("Products", Ui.NavIcon.GRID);
+        navSettings = new Ui.NavItem("Settings", Ui.NavIcon.GEAR);
 
-        sidebar.add(lblProducts);
+        navProducts.setOnClick(() -> showPage(PAGE_PRODUCTS));
+        navSettings.setOnClick(() -> showPage(PAGE_SETTINGS));
+
+        sidebar.add(navProducts);
+        sidebar.add(Box.createVerticalStrut(6));
+        sidebar.add(navSettings);
 
         sidebar.add(Box.createVerticalStrut(30));
 
-        JLabel lblCatalog = new JLabel("CATALOG MANAGEMENT");
-        lblCatalog.setFont(new Font("Arial", Font.BOLD, 10));
-        lblCatalog.setForeground(new Color(145, 160, 185));
-        lblCatalog.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        sidebar.add(lblCatalog);
+        sidebar.add(Ui.caption("CATALOG MANAGEMENT", Theme.onSecondaryMuted()));
         sidebar.add(Box.createVerticalStrut(12));
 
-        JLabel lblDescription = new JLabel(
-                "<html>Manage your products,<br>"
-                + "categories, brands, and<br>"
-                + "suppliers in one place.</html>"
-        );
+        for (String line : new String[]{
+                "Manage your products,",
+                "categories, brands, and",
+                "suppliers in one place."}) {
 
-        lblDescription.setFont(
-                new Font("Arial", Font.PLAIN, 12)
-        );
-
-        lblDescription.setForeground(
-                new Color(185, 195, 215)
-        );
-
-        lblDescription.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        sidebar.add(lblDescription);
+            sidebar.add(
+                    Ui.label(line, Font.PLAIN, 12, Theme.onSecondaryMuted())
+            );
+        }
 
         sidebar.add(Box.createVerticalGlue());
 
         JSeparator separator = new JSeparator();
-        separator.setForeground(new Color(65, 80, 110));
+        separator.setForeground(
+                Theme.mix(Theme.secondary(), Theme.onSecondary(), 0.2f)
+        );
         separator.setMaximumSize(
                 new Dimension(Integer.MAX_VALUE, 1)
         );
@@ -222,12 +274,9 @@ public class ProductFrame extends JFrame {
         sidebar.add(separator);
         sidebar.add(Box.createVerticalStrut(15));
 
-        JLabel lblVersion = new JLabel("Inventory System v1.0");
-        lblVersion.setFont(new Font("Arial", Font.PLAIN, 10));
-        lblVersion.setForeground(new Color(145, 160, 185));
-        lblVersion.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        sidebar.add(lblVersion);
+        sidebar.add(
+                Ui.label("Stock Overflow v1.0", Font.PLAIN, 10, Theme.onSecondaryMuted())
+        );
 
         return sidebar;
     }
@@ -239,63 +288,39 @@ public class ProductFrame extends JFrame {
     private JPanel createHeader() {
 
         JPanel header = new JPanel(new BorderLayout(0, 18));
-        header.setBackground(LIGHT_BG);
+        header.setOpaque(false);
 
         // Title section
-        JPanel titlePanel = new JPanel();
-        titlePanel.setLayout(
-                new BoxLayout(titlePanel, BoxLayout.Y_AXIS)
-        );
-        titlePanel.setBackground(LIGHT_BG);
+        JPanel titlePanel = Ui.column();
 
-        JLabel lblTitle = new JLabel("Product Management");
-
-        lblTitle.setFont(
-                new Font("Arial", Font.BOLD, 27)
-        );
-
-        lblTitle.setForeground(DARK_TEXT);
-
-        JLabel lblSubtitle = new JLabel(
-                "Manage your inventory and product information."
-        );
-
-        lblSubtitle.setFont(
-                new Font("Arial", Font.PLAIN, 13)
-        );
-
-        lblSubtitle.setForeground(GRAY_TEXT);
-
-        titlePanel.add(lblTitle);
+        titlePanel.add(Ui.label("Product Management", Font.BOLD, 27, Theme.text()));
         titlePanel.add(Box.createVerticalStrut(5));
-        titlePanel.add(lblSubtitle);
+        titlePanel.add(
+                Ui.label(
+                        "Manage your inventory and product information.",
+                        Font.PLAIN, 13, Theme.muted()
+                )
+        );
 
         // Right-side information
         JLabel lblDateToday = new JLabel(
                 "  " + LocalDate.now()
         );
 
-        lblDateToday.setFont(
-                new Font("Arial", Font.BOLD, 12)
-        );
+        lblDateToday.setFont(Theme.font(Font.BOLD, 12));
+        lblDateToday.setForeground(Theme.muted());
 
-        lblDateToday.setForeground(GRAY_TEXT);
-
-        JPanel datePanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        datePanel.setBackground(LIGHT_BG);
+        JPanel datePanel = Ui.panel(new FlowLayout(FlowLayout.RIGHT));
         datePanel.add(lblDateToday);
 
-        JPanel heading = new JPanel(new BorderLayout());
-        heading.setBackground(LIGHT_BG);
+        JPanel heading = Ui.panel(new BorderLayout());
         heading.add(titlePanel, BorderLayout.WEST);
         heading.add(datePanel, BorderLayout.EAST);
 
         // Dashboard cards
-        JPanel cards = new JPanel(
+        JPanel cards = Ui.panel(
                 new GridLayout(1, 3, 14, 0)
         );
-
-        cards.setBackground(LIGHT_BG);
 
         lblProductCount = createMetricLabel();
         lblTotalQuantity = createMetricLabel();
@@ -335,11 +360,8 @@ public class ProductFrame extends JFrame {
 
         JLabel label = new JLabel("0");
 
-        label.setFont(
-                new Font("Arial", Font.BOLD, 25)
-        );
-
-        label.setForeground(DARK_TEXT);
+        label.setFont(Theme.font(Font.BOLD, 25));
+        label.setForeground(Theme.text());
 
         return label;
     }
@@ -350,41 +372,18 @@ public class ProductFrame extends JFrame {
             String subtitle
     ) {
 
-        JPanel card = new JPanel();
+        Ui.Card card = new Ui.Card(null);
         card.setLayout(
                 new BoxLayout(card, BoxLayout.Y_AXIS)
         );
 
-        card.setBackground(WHITE);
+        card.setBorder(new EmptyBorder(16, 20, 16, 20));
 
-        card.setBorder(
-                BorderFactory.createCompoundBorder(
-                        new LineBorder(BORDER, 1),
-                        new EmptyBorder(15, 18, 15, 18)
-                )
-        );
-
-        JLabel lblTitle = new JLabel(title);
-
-        lblTitle.setFont(
-                new Font("Arial", Font.BOLD, 10)
-        );
-
-        lblTitle.setForeground(GRAY_TEXT);
-
-        JLabel lblSubtitle = new JLabel(subtitle);
-
-        lblSubtitle.setFont(
-                new Font("Arial", Font.PLAIN, 11)
-        );
-
-        lblSubtitle.setForeground(GRAY_TEXT);
-
-        card.add(lblTitle);
+        card.add(Ui.caption(title, Theme.muted()));
         card.add(Box.createVerticalStrut(8));
         card.add(value);
         card.add(Box.createVerticalStrut(5));
-        card.add(lblSubtitle);
+        card.add(Ui.label(subtitle, Font.PLAIN, 11, Theme.muted()));
 
         return card;
     }
@@ -395,8 +394,7 @@ public class ProductFrame extends JFrame {
 
     private JPanel createWorkspace() {
 
-        JPanel workspace = new JPanel(new BorderLayout(0, 14));
-        workspace.setBackground(LIGHT_BG);
+        JPanel workspace = Ui.panel(new BorderLayout(0, 14));
 
         workspace.add(createTablePanel(), BorderLayout.CENTER);
         workspace.add(createFormPanel(), BorderLayout.SOUTH);
@@ -405,20 +403,114 @@ public class ProductFrame extends JFrame {
     }
 
     // =====================================================
+    // TABLE CELL RENDERERS
+    //
+    // Every column gets the same side padding, and each column has
+    // its own alignment. This is what stops the ID number from
+    // touching the product name.
+    // =====================================================
+
+    private static final int CELL_PAD = 14;
+
+    private class CellRenderer extends DefaultTableCellRenderer {
+
+        private final int alignment;
+        private final boolean currency;
+
+        CellRenderer(int alignment, boolean currency) {
+            this.alignment = alignment;
+            this.currency = currency;
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(
+                JTable table,
+                Object value,
+                boolean isSelected,
+                boolean hasFocus,
+                int row,
+                int column
+        ) {
+
+            super.getTableCellRendererComponent(
+                    table, value, isSelected, false, row, column
+            );
+
+            setHorizontalAlignment(alignment);
+            setBorder(new EmptyBorder(0, CELL_PAD, 0, CELL_PAD));
+
+            if (currency && value instanceof Number) {
+                setText(
+                        currencyFormat.format(
+                                ((Number) value).doubleValue()
+                        )
+                );
+            }
+
+            return this;
+        }
+    }
+
+    private class HeaderRenderer extends DefaultTableCellRenderer {
+
+        private final int alignment;
+
+        HeaderRenderer(int alignment) {
+            this.alignment = alignment;
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(
+                JTable table,
+                Object value,
+                boolean isSelected,
+                boolean hasFocus,
+                int row,
+                int column
+        ) {
+
+            super.getTableCellRendererComponent(
+                    table, value, false, false, row, column
+            );
+
+            String text = String.valueOf(value);
+
+            // Small arrow showing which column is sorted
+            int modelColumn = table.convertColumnIndexToModel(column);
+
+            for (RowSorter.SortKey key : sorter.getSortKeys()) {
+
+                if (key.getColumn() == modelColumn) {
+
+                    if (key.getSortOrder() == SortOrder.ASCENDING) {
+                        text += "  ▲";
+                    } else if (key.getSortOrder() == SortOrder.DESCENDING) {
+                        text += "  ▼";
+                    }
+                }
+            }
+
+            setText(text);
+            setOpaque(true);
+            setBackground(Theme.secondary());
+            setForeground(Theme.onSecondary());
+            setFont(Theme.font(Font.BOLD, 11));
+            setHorizontalAlignment(alignment);
+            setBorder(new EmptyBorder(8, CELL_PAD, 8, CELL_PAD));
+
+            return this;
+        }
+    }
+
+    // =====================================================
     // PRODUCT TABLE PANEL
     // =====================================================
 
     private JPanel createTablePanel() {
 
-        JPanel panel = new JPanel(new BorderLayout(0, 12));
-        panel.setBackground(WHITE);
+        Ui.Card panel = new Ui.Card(new BorderLayout(0, 12));
 
-        panel.setBorder(
-                BorderFactory.createCompoundBorder(
-                        new LineBorder(BORDER, 1),
-                        new EmptyBorder(15, 18, 15, 18)
-                )
-        );
+        panel.setBorder(new EmptyBorder(16, 20, 18, 20));
 
         // Column definitions
         model = new DefaultTableModel(
@@ -467,27 +559,22 @@ public class ProductFrame extends JFrame {
 
                 if (!isRowSelected(row)) {
 
-                    if (row % 2 == 0) {
-                        component.setBackground(WHITE);
-                    } else {
-                        component.setBackground(
-                                new Color(247, 249, 252)
-                        );
-                    }
+                    component.setBackground(
+                            row % 2 == 0 ? Theme.card() : Theme.stripe()
+                    );
                 }
 
                 return component;
             }
         };
 
-        table.setFont(new Font("Arial", Font.PLAIN, 12));
-        table.setRowHeight(34);
-        table.setForeground(DARK_TEXT);
-        table.setSelectionBackground(
-                new Color(220, 234, 255)
-        );
-        table.setSelectionForeground(DARK_TEXT);
-        table.setGridColor(new Color(238, 241, 246));
+        table.setFont(Theme.font(Font.PLAIN, 12));
+        table.setRowHeight(Theme.density().rowHeight);
+        table.setForeground(Theme.text());
+        table.setBackground(Theme.card());
+        table.setSelectionBackground(Theme.accentSoft());
+        table.setSelectionForeground(Theme.text());
+        table.setGridColor(Theme.border());
         table.setShowVerticalLines(false);
         table.setShowHorizontalLines(true);
         table.setIntercellSpacing(new Dimension(0, 1));
@@ -501,168 +588,98 @@ public class ProductFrame extends JFrame {
         table.setRowSorter(sorter);
 
         // Header styling
-        table.getTableHeader().setFont(
-                new Font("Arial", Font.BOLD, 11)
-        );
-
-        table.getTableHeader().setBackground(NAVY);
-        table.getTableHeader().setForeground(WHITE);
+        table.getTableHeader().setBackground(Theme.secondary());
+        table.getTableHeader().setForeground(Theme.onSecondary());
         table.getTableHeader().setPreferredSize(
                 new Dimension(0, 40)
         );
+        table.getTableHeader().setBorder(BorderFactory.createEmptyBorder());
 
-        DefaultTableCellRenderer headerRenderer =
-                new DefaultTableCellRenderer();
-
-        headerRenderer.setBackground(NAVY);
-        headerRenderer.setForeground(WHITE);
-        headerRenderer.setFont(
-                new Font("Arial", Font.BOLD, 11)
-        );
-
-        headerRenderer.setBorder(
-                new EmptyBorder(8, 8, 8, 8)
-        );
+        // Alignment per column: ID centered, price right, quantity centered
+        int[] alignments = {
+                SwingConstants.CENTER,  // ID
+                SwingConstants.LEFT,    // Product Name
+                SwingConstants.LEFT,    // Category
+                SwingConstants.LEFT,    // Brand
+                SwingConstants.LEFT,    // Supplier
+                SwingConstants.LEFT,    // Unit
+                SwingConstants.RIGHT,   // Price
+                SwingConstants.CENTER,  // Quantity
+                SwingConstants.LEFT     // Date Added
+        };
 
         for (int i = 0; i < table.getColumnCount(); i++) {
+
             table.getColumnModel()
                     .getColumn(i)
-                    .setHeaderRenderer(headerRenderer);
+                    .setHeaderRenderer(new HeaderRenderer(alignments[i]));
+
+            table.getColumnModel()
+                    .getColumn(i)
+                    .setCellRenderer(
+                            new CellRenderer(alignments[i], i == 6)
+                    );
         }
 
-        // Column widths
-        table.getColumnModel().getColumn(0).setPreferredWidth(40);
-        table.getColumnModel().getColumn(1).setPreferredWidth(160);
+        // Column widths (ID is wide enough to breathe)
+        table.getColumnModel().getColumn(0).setPreferredWidth(60);
+        table.getColumnModel().getColumn(0).setMinWidth(50);
+        table.getColumnModel().getColumn(1).setPreferredWidth(170);
         table.getColumnModel().getColumn(2).setPreferredWidth(110);
         table.getColumnModel().getColumn(3).setPreferredWidth(100);
         table.getColumnModel().getColumn(4).setPreferredWidth(110);
-        table.getColumnModel().getColumn(5).setPreferredWidth(65);
-        table.getColumnModel().getColumn(6).setPreferredWidth(100);
-        table.getColumnModel().getColumn(7).setPreferredWidth(75);
-        table.getColumnModel().getColumn(8).setPreferredWidth(100);
-
-        // Format price
-        DefaultTableCellRenderer priceRenderer =
-                new DefaultTableCellRenderer() {
-
-                    @Override
-                    public Component getTableCellRendererComponent(
-                            JTable table,
-                            Object value,
-                            boolean isSelected,
-                            boolean hasFocus,
-                            int row,
-                            int column
-                    ) {
-
-                        super.getTableCellRendererComponent(
-                                table,
-                                value,
-                                isSelected,
-                                hasFocus,
-                                row,
-                                column
-                        );
-
-                        setHorizontalAlignment(SwingConstants.RIGHT);
-
-                        if (value instanceof Number) {
-                            setText(
-                                    currencyFormat.format(
-                                            ((Number) value).doubleValue()
-                                    )
-                            );
-                        }
-
-                        return this;
-                    }
-                };
-
-        table.getColumnModel()
-                .getColumn(6)
-                .setCellRenderer(priceRenderer);
-
-        // Right-align quantity
-        DefaultTableCellRenderer numberRenderer =
-                new DefaultTableCellRenderer();
-
-        numberRenderer.setHorizontalAlignment(
-                SwingConstants.CENTER
-        );
-
-        table.getColumnModel()
-                .getColumn(7)
-                .setCellRenderer(numberRenderer);
+        table.getColumnModel().getColumn(5).setPreferredWidth(70);
+        table.getColumnModel().getColumn(6).setPreferredWidth(110);
+        table.getColumnModel().getColumn(7).setPreferredWidth(85);
+        table.getColumnModel().getColumn(8).setPreferredWidth(105);
 
         // Search section
-        JPanel topPanel = new JPanel(new BorderLayout(10, 8));
-        topPanel.setBackground(WHITE);
+        JPanel topPanel = Ui.panel(new BorderLayout(10, 8));
 
-        JPanel titlePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        titlePanel.setBackground(WHITE);
+        JPanel titlePanel = Ui.panel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 
         JLabel lblTableTitle = new JLabel("Product Inventory");
 
-        lblTableTitle.setFont(
-                new Font("Arial", Font.BOLD, 16)
-        );
-
-        lblTableTitle.setForeground(DARK_TEXT);
+        lblTableTitle.setFont(Theme.font(Font.BOLD, 16));
+        lblTableTitle.setForeground(Theme.text());
 
         lblTableCount = new JLabel("0 products");
 
-        lblTableCount.setFont(
-                new Font("Arial", Font.PLAIN, 11)
-        );
-
-        lblTableCount.setForeground(GRAY_TEXT);
+        lblTableCount.setFont(Theme.font(Font.PLAIN, 11));
+        lblTableCount.setForeground(Theme.muted());
 
         titlePanel.add(lblTableTitle);
         titlePanel.add(Box.createHorizontalStrut(12));
         titlePanel.add(lblTableCount);
 
         // Search controls
-        JPanel searchPanel = new JPanel(
+        JPanel searchPanel = Ui.panel(
                 new FlowLayout(FlowLayout.RIGHT, 7, 0)
         );
 
-        searchPanel.setBackground(WHITE);
-
         txtSearch = new JTextField(17);
-        txtSearch.setFont(
-                new Font("Arial", Font.PLAIN, 12)
-        );
+        Ui.styleField(txtSearch);
+        txtSearch.setFont(Theme.font(Font.PLAIN, 12));
 
-        txtSearch.setPreferredSize(new Dimension(190, 34));
+        txtSearch.setPreferredSize(new Dimension(200, 36));
         txtSearch.setToolTipText(
                 "Search by product, category, brand, supplier, or unit"
         );
 
-        txtSearch.setBorder(
-                BorderFactory.createCompoundBorder(
-                        new LineBorder(BORDER, 1),
-                        new EmptyBorder(5, 10, 5, 10)
-                )
+        // Search is an important action -> accent colour
+        JButton btnSearch = new Ui.RoundedButton(
+                "Search", Ui.ButtonKind.PRIMARY
         );
 
-        JButton btnSearch = createButton(
-                "Search",
-                BLUE,
-                WHITE
-        );
-
-        JButton btnShowAll = createButton(
-                "Show All",
-                new Color(235, 239, 246),
-                DARK_TEXT
+        JButton btnShowAll = new Ui.RoundedButton(
+                "Show All", Ui.ButtonKind.SECONDARY
         );
 
         searchPanel.add(txtSearch);
         searchPanel.add(btnSearch);
         searchPanel.add(btnShowAll);
 
-        JPanel searchAndTitle = new JPanel(new BorderLayout());
-        searchAndTitle.setBackground(WHITE);
+        JPanel searchAndTitle = Ui.panel(new BorderLayout());
         searchAndTitle.add(titlePanel, BorderLayout.WEST);
         searchAndTitle.add(searchPanel, BorderLayout.EAST);
 
@@ -670,11 +687,10 @@ public class ProductFrame extends JFrame {
 
         // Scrollable table
         JScrollPane scrollPane = new JScrollPane(table);
+        Ui.styleScroll(scrollPane);
         scrollPane.setBorder(
-                new LineBorder(BORDER, 1)
+                new LineBorder(Theme.border(), 1)
         );
-
-        scrollPane.getViewport().setBackground(WHITE);
 
         panel.add(topPanel, BorderLayout.NORTH);
         panel.add(scrollPane, BorderLayout.CENTER);
@@ -715,24 +731,15 @@ public class ProductFrame extends JFrame {
 
     private JPanel createFormPanel() {
 
-        JPanel formPanel = new JPanel(new BorderLayout(0, 12));
-        formPanel.setBackground(WHITE);
+        Ui.Card formPanel = new Ui.Card(new BorderLayout(0, 12));
 
-        formPanel.setBorder(
-                BorderFactory.createCompoundBorder(
-                        new LineBorder(BORDER, 1),
-                        new EmptyBorder(15, 18, 15, 18)
-                )
-        );
+        formPanel.setBorder(new EmptyBorder(16, 20, 18, 20));
 
         // Form heading
         JLabel lblFormTitle = new JLabel("Product Information");
 
-        lblFormTitle.setFont(
-                new Font("Arial", Font.BOLD, 16)
-        );
-
-        lblFormTitle.setForeground(DARK_TEXT);
+        lblFormTitle.setFont(Theme.font(Font.BOLD, 16));
+        lblFormTitle.setForeground(Theme.text());
 
         // Create fields
         txtName = createTextField();
@@ -750,52 +757,36 @@ public class ProductFrame extends JFrame {
 
         lblDate = new JLabel(LocalDate.now().toString());
 
-        lblDate.setFont(
-                new Font("Arial", Font.PLAIN, 13)
-        );
-
-        lblDate.setForeground(DARK_TEXT);
+        lblDate.setFont(Theme.font(Font.PLAIN, 13));
+        lblDate.setForeground(Theme.muted());
         lblDate.setOpaque(true);
-        lblDate.setBackground(
-                new Color(246, 248, 251)
-        );
+        lblDate.setBackground(Theme.control());
 
         lblDate.setBorder(
                 BorderFactory.createCompoundBorder(
-                        new LineBorder(BORDER, 1),
+                        new LineBorder(Theme.border(), 1),
                         new EmptyBorder(9, 10, 9, 10)
                 )
         );
 
-        // Add buttons beside dropdowns
-        JButton btnAddCategory = createButton(
-                "+",
-                new Color(235, 241, 251),
-                BLUE
-        );
+        // Add buttons beside dropdowns (quiet buttons)
+        JButton btnAddCategory = new Ui.RoundedButton("+", Ui.ButtonKind.SECONDARY);
+        JButton btnAddBrand = new Ui.RoundedButton("+", Ui.ButtonKind.SECONDARY);
+        JButton btnAddSupplier = new Ui.RoundedButton("+", Ui.ButtonKind.SECONDARY);
 
-        JButton btnAddBrand = createButton(
-                "+",
-                new Color(235, 241, 251),
-                BLUE
-        );
-
-        JButton btnAddSupplier = createButton(
-                "+",
-                new Color(235, 241, 251),
-                BLUE
-        );
+        for (JButton b : new JButton[]{btnAddCategory, btnAddBrand, btnAddSupplier}) {
+            b.setBorder(new EmptyBorder(8, 12, 8, 12));
+            b.setPreferredSize(new Dimension(38, 39));
+        }
 
         btnAddCategory.setToolTipText("Add Category");
         btnAddBrand.setToolTipText("Add Brand");
         btnAddSupplier.setToolTipText("Add Supplier");
 
         // Form grid
-        JPanel grid = new JPanel(
+        JPanel grid = Ui.panel(
                 new GridLayout(2, 4, 14, 12)
         );
-
-        grid.setBackground(WHITE);
 
         grid.add(createField("PRODUCT NAME", txtName));
 
@@ -828,37 +819,27 @@ public class ProductFrame extends JFrame {
         grid.add(createField("QUANTITY", txtQty));
         grid.add(createField("DATE ADDED", lblDate));
 
-        // CRUD buttons
-        JButton btnAdd = createButton(
-                "＋  Add Product",
-                BLUE,
-                WHITE
+        // CRUD buttons: Add + Update are the important ones (accent)
+        JButton btnAdd = new Ui.RoundedButton(
+                "+  Add Product", Ui.ButtonKind.PRIMARY
         );
 
-        JButton btnUpdate = createButton(
-                "Update",
-                GREEN,
-                WHITE
+        JButton btnUpdate = new Ui.RoundedButton(
+                "Update", Ui.ButtonKind.PRIMARY
         );
 
-        JButton btnDelete = createButton(
-                "Delete",
-                RED,
-                WHITE
+        JButton btnDelete = new Ui.RoundedButton(
+                "Delete", Ui.ButtonKind.SECONDARY
         );
 
-        JButton btnClear = createButton(
-                "Clear Form",
-                new Color(235, 239, 246),
-                DARK_TEXT
+        JButton btnClear = new Ui.RoundedButton(
+                "Clear Form", Ui.ButtonKind.SECONDARY
         );
 
         // Button panel
-        JPanel buttonPanel = new JPanel(
+        JPanel buttonPanel = Ui.panel(
                 new FlowLayout(FlowLayout.RIGHT, 9, 0)
         );
-
-        buttonPanel.setBackground(WHITE);
 
         buttonPanel.add(btnClear);
         buttonPanel.add(btnDelete);
@@ -866,8 +847,7 @@ public class ProductFrame extends JFrame {
         buttonPanel.add(btnAdd);
 
         // Main form header
-        JPanel heading = new JPanel(new BorderLayout());
-        heading.setBackground(WHITE);
+        JPanel heading = Ui.panel(new BorderLayout());
         heading.add(lblFormTitle, BorderLayout.WEST);
         heading.add(buttonPanel, BorderLayout.EAST);
 
@@ -904,21 +884,9 @@ public class ProductFrame extends JFrame {
             JComponent component
     ) {
 
-        JPanel fieldPanel = new JPanel();
-        fieldPanel.setLayout(
-                new BoxLayout(fieldPanel, BoxLayout.Y_AXIS)
-        );
+        JPanel fieldPanel = Ui.column();
 
-        fieldPanel.setBackground(WHITE);
-
-        JLabel label = new JLabel(title);
-
-        label.setFont(
-                new Font("Arial", Font.BOLD, 10)
-        );
-
-        label.setForeground(GRAY_TEXT);
-        label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel label = Ui.caption(title, Theme.muted());
 
         component.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -951,24 +919,13 @@ public class ProductFrame extends JFrame {
             JButton addButton
     ) {
 
-        JPanel fieldPanel = new JPanel();
-        fieldPanel.setLayout(
-                new BoxLayout(fieldPanel, BoxLayout.Y_AXIS)
-        );
+        JPanel fieldPanel = Ui.column();
 
-        fieldPanel.setBackground(WHITE);
+        JLabel label = Ui.caption(title, Theme.muted());
 
-        JLabel label = new JLabel(title);
+        JPanel comboPanel = Ui.panel(new BorderLayout(6, 0));
 
-        label.setFont(
-                new Font("Arial", Font.BOLD, 10)
-        );
-
-        label.setForeground(GRAY_TEXT);
-        label.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        JPanel comboPanel = new JPanel(new BorderLayout(5, 0));
-        comboPanel.setBackground(WHITE);
+        comboPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         comboPanel.setMaximumSize(
                 new Dimension(Integer.MAX_VALUE, 39)
@@ -992,21 +949,10 @@ public class ProductFrame extends JFrame {
 
         JTextField field = new JTextField();
 
-        field.setFont(
-                new Font("Arial", Font.PLAIN, 13)
-        );
-
-        field.setForeground(DARK_TEXT);
+        Ui.styleField(field);
 
         field.setPreferredSize(
                 new Dimension(150, 39)
-        );
-
-        field.setBorder(
-                BorderFactory.createCompoundBorder(
-                        new LineBorder(BORDER, 1),
-                        new EmptyBorder(7, 10, 7, 10)
-                )
         );
 
         return field;
@@ -1018,12 +964,7 @@ public class ProductFrame extends JFrame {
 
     private void styleComboBox(JComboBox<?> combo) {
 
-        combo.setFont(
-                new Font("Arial", Font.PLAIN, 12)
-        );
-
-        combo.setBackground(WHITE);
-        combo.setForeground(DARK_TEXT);
+        Ui.styleCombo(combo);
 
         combo.setPreferredSize(
                 new Dimension(130, 39)
@@ -1031,54 +972,585 @@ public class ProductFrame extends JFrame {
     }
 
     // =====================================================
-    // CREATE BUTTON
+    // SETTINGS PAGE
     // =====================================================
 
-    private JButton createButton(
-            String text,
-            Color background,
-            Color foreground
+    /** Panel that always matches the scroll pane's width. */
+    private static class ScrollablePanel extends JPanel implements Scrollable {
+
+        ScrollablePanel(LayoutManager layout) {
+            super(layout);
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle r, int o, int d) {
+            return 16;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle r, int o, int d) {
+            return 96;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return false;
+        }
+    }
+
+    private static final int SETTINGS_MAX_WIDTH = 880;
+
+    private JPanel createSettingsPage() {
+
+        JPanel page = new JPanel(new BorderLayout(0, 18));
+        page.setBackground(Theme.bg());
+        page.setBorder(new EmptyBorder(22, 25, 0, 25));
+
+        // Heading
+        JPanel titlePanel = Ui.column();
+
+        titlePanel.add(Ui.label("Settings", Font.BOLD, 27, Theme.text()));
+        titlePanel.add(Box.createVerticalStrut(5));
+        titlePanel.add(
+                Ui.label(
+                        "Customize how Stock Overflow looks. Changes apply right away and are remembered.",
+                        Font.PLAIN, 13, Theme.muted()
+                )
+        );
+
+        page.add(titlePanel, BorderLayout.NORTH);
+
+        // Content
+        ScrollablePanel content = new ScrollablePanel(null);
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+        content.setBackground(Theme.bg());
+        content.setBorder(new EmptyBorder(0, 0, 25, 0));
+
+        // ---------- Appearance ----------
+        Ui.Card appearance = settingsCard("Appearance");
+
+        // Theme tiles
+        JPanel tiles = Ui.panel(new FlowLayout(FlowLayout.LEFT, 14, 0));
+
+        for (Theme.Mode mode : Theme.Mode.values()) {
+
+            ModeTile tile = new ModeTile(mode, Theme.mode() == mode);
+
+            tile.setOnClick(() -> {
+                if (Theme.mode() != mode) {
+                    Theme.setMode(mode);
+                    SwingUtilities.invokeLater(this::rebuildUi);
+                }
+            });
+
+            tiles.add(tile);
+        }
+
+        appearance.add(
+                settingRow(
+                        "Theme",
+                        "Light or dark. Dark is easier on the eyes at night.",
+                        tiles
+                )
+        );
+
+        appearance.add(settingDivider());
+
+        // Accent swatches
+        JPanel swatches = Ui.panel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+
+        for (Theme.Accent accent : Theme.Accent.values()) {
+
+            Swatch swatch = new Swatch(accent, Theme.accentChoice() == accent);
+
+            swatch.setOnClick(() -> {
+                if (Theme.accentChoice() != accent) {
+                    Theme.setAccent(accent);
+                    SwingUtilities.invokeLater(this::rebuildUi);
+                }
+            });
+
+            swatches.add(swatch);
+        }
+
+        appearance.add(
+                settingRow(
+                        "Accent color",
+                        "The 10% color. It is used only for the important buttons.",
+                        swatches
+                )
+        );
+
+        appearance.add(settingDivider());
+
+        appearance.add(
+                settingRow(
+                        "Color balance",
+                        "60% background, 30% sidebar and headers, 10% accent.",
+                        new RatioBar()
+                )
+        );
+
+        // ---------- Display ----------
+        Ui.Card display = settingsCard("Display");
+
+        display.add(
+                settingRow(
+                        "Text size",
+                        "Make text smaller or larger everywhere.",
+                        segmented(
+                                Theme.TextSize.values(),
+                                Theme.textSize(),
+                                t -> t.label,
+                                t -> {
+                                    Theme.setTextSize(t);
+                                    SwingUtilities.invokeLater(this::rebuildUi);
+                                }
+                        )
+                )
+        );
+
+        display.add(settingDivider());
+
+        display.add(
+                settingRow(
+                        "Table row height",
+                        "Fit more products on screen, or give rows more room.",
+                        segmented(
+                                Theme.Density.values(),
+                                Theme.density(),
+                                d -> d.label,
+                                d -> {
+                                    Theme.setDensity(d);
+                                    SwingUtilities.invokeLater(this::rebuildUi);
+                                }
+                        )
+                )
+        );
+
+        // ---------- Reset ----------
+        JButton btnReset = new Ui.RoundedButton(
+                "Reset to defaults", Ui.ButtonKind.SECONDARY
+        );
+
+        btnReset.addActionListener(e -> {
+            Theme.resetToDefaults();
+            SwingUtilities.invokeLater(this::rebuildUi);
+        });
+
+        JPanel resetRow = Ui.panel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        resetRow.add(btnReset);
+
+        content.add(capWidth(appearance));
+        content.add(Box.createVerticalStrut(16));
+        content.add(capWidth(display));
+        content.add(Box.createVerticalStrut(16));
+        content.add(capWidth(resetRow));
+
+        JScrollPane scroll = new JScrollPane(
+                content,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+        );
+
+        Ui.styleScroll(scroll);
+        scroll.getViewport().setBackground(Theme.bg());
+        scroll.setBackground(Theme.bg());
+
+        page.add(scroll, BorderLayout.CENTER);
+
+        return page;
+    }
+
+    private JComponent capWidth(JComponent c) {
+
+        c.setAlignmentX(Component.LEFT_ALIGNMENT);
+        c.setMaximumSize(
+                new Dimension(SETTINGS_MAX_WIDTH, c.getPreferredSize().height)
+        );
+
+        return c;
+    }
+
+    private Ui.Card settingsCard(String title) {
+
+        Ui.Card card = new Ui.Card(null);
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+        card.setBorder(new EmptyBorder(18, 22, 12, 22));
+
+        card.add(Ui.label(title, Font.BOLD, 16, Theme.text()));
+        card.add(Box.createVerticalStrut(10));
+
+        return card;
+    }
+
+    private JPanel settingRow(
+            String title,
+            String description,
+            JComponent control
     ) {
 
-        JButton button = new JButton(text);
+        JPanel row = Ui.panel(new BorderLayout(20, 0));
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setBorder(new EmptyBorder(12, 0, 12, 0));
 
-        button.setFont(
-                new Font("Arial", Font.BOLD, 11)
-        );
+        JPanel text = Ui.column();
+        text.add(Ui.label(title, Font.BOLD, 13, Theme.text()));
+        text.add(Box.createVerticalStrut(3));
+        text.add(Ui.label(description, Font.PLAIN, 12, Theme.muted()));
 
-        button.setBackground(background);
-        button.setForeground(foreground);
+        JPanel textWrap = Ui.panel(new BorderLayout());
+        textWrap.add(text, BorderLayout.NORTH);
+        textWrap.setPreferredSize(new Dimension(410, 10));
 
-        button.setFocusPainted(false);
-        button.setBorderPainted(false);
-        button.setOpaque(true);
+        JPanel controlWrap = Ui.panel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        controlWrap.add(control);
 
-        button.setCursor(
-                new Cursor(Cursor.HAND_CURSOR)
-        );
+        row.add(textWrap, BorderLayout.WEST);
+        row.add(controlWrap, BorderLayout.CENTER);
 
-        button.setBorder(
-                new EmptyBorder(10, 15, 10, 15)
-        );
+        // let the row grow to the tallest part
+        int height = Math.max(
+                text.getPreferredSize().height,
+                control.getPreferredSize().height
+        ) + 24;
 
-        Color hoverColor = background.darker();
+        row.setPreferredSize(new Dimension(100, height));
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
 
-        button.addMouseListener(
-                new MouseAdapter() {
+        return row;
+    }
+
+    private JComponent settingDivider() {
+
+        JPanel line = new JPanel() {
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                g.setColor(Theme.border());
+                g.fillRect(0, 0, getWidth(), 1);
+            }
+        };
+
+        line.setOpaque(false);
+        line.setAlignmentX(Component.LEFT_ALIGNMENT);
+        line.setPreferredSize(new Dimension(100, 1));
+        line.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
+
+        return line;
+    }
+
+    /** A row of connected choices; the selected one is shown in high contrast. */
+    private <T> JComponent segmented(
+            T[] options,
+            T selected,
+            java.util.function.Function<T, String> labelOf,
+            Consumer<T> onPick
+    ) {
+
+        return new JComponent() {
+
+            private final int segW = 118;
+            private final int segH = 36;
+
+            {
+                setPreferredSize(new Dimension(segW * options.length, segH));
+                setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+                addMouseListener(new MouseAdapter() {
 
                     @Override
-                    public void mouseEntered(MouseEvent e) {
-                        button.setBackground(hoverColor);
+                    public void mouseClicked(MouseEvent e) {
+
+                        int i = Math.min(
+                                options.length - 1,
+                                Math.max(0, e.getX() / segW)
+                        );
+
+                        if (!options[i].equals(selected)) {
+                            onPick.accept(options[i]);
+                        }
+                    }
+                });
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(
+                        RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_ON
+                );
+                g2.setRenderingHint(
+                        RenderingHints.KEY_TEXT_ANTIALIASING,
+                        RenderingHints.VALUE_TEXT_ANTIALIAS_ON
+                );
+
+                g2.setColor(Theme.control());
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
+
+                g2.setFont(Theme.font(Font.BOLD, 12));
+                FontMetrics fm = g2.getFontMetrics();
+
+                for (int i = 0; i < options.length; i++) {
+
+                    boolean on = options[i].equals(selected);
+
+                    if (on) {
+                        g2.setColor(Theme.text());
+                        g2.fillRoundRect(
+                                i * segW + 3, 3, segW - 6, segH - 6, 9, 9
+                        );
                     }
 
-                    @Override
-                    public void mouseExited(MouseEvent e) {
-                        button.setBackground(background);
-                    }
+                    g2.setColor(on ? Theme.card() : Theme.text());
+
+                    String label = labelOf.apply(options[i]);
+
+                    g2.drawString(
+                            label,
+                            i * segW + (segW - fm.stringWidth(label)) / 2,
+                            (segH + fm.getAscent() - fm.getDescent()) / 2
+                    );
                 }
-        );
 
-        return button;
+                g2.dispose();
+            }
+        };
+    }
+
+    /** Clickable preview of the Light / Dark theme. */
+    private static class ModeTile extends JComponent {
+
+        private final Theme.Mode mode;
+        private final boolean selected;
+        private Runnable onClick = () -> {
+        };
+
+        ModeTile(Theme.Mode mode, boolean selected) {
+
+            this.mode = mode;
+            this.selected = selected;
+
+            setPreferredSize(new Dimension(170, 118));
+            setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+            addMouseListener(new MouseAdapter() {
+
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    onClick.run();
+                }
+            });
+        }
+
+        void setOnClick(Runnable r) {
+            onClick = r;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(
+                    RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON
+            );
+            g2.setRenderingHint(
+                    RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON
+            );
+
+            Theme.Palette p = Theme.palette(mode);
+
+            int w = getWidth() - 2;
+            int h = 84;
+
+            // preview frame
+            g2.setColor(p.bg);
+            g2.fillRoundRect(1, 1, w, h, 12, 12);
+
+            // mini sidebar (30%)
+            g2.setClip(new java.awt.geom.RoundRectangle2D.Double(1, 1, w, h, 12, 12));
+            g2.setColor(p.secondary);
+            g2.fillRect(1, 1, 38, h);
+
+            // mini nav pill (accent)
+            g2.setColor(Theme.accent());
+            g2.fillRoundRect(8, 14, 24, 7, 4, 4);
+
+            g2.setColor(p.onSecondaryMuted);
+            g2.fillRoundRect(8, 27, 24, 5, 3, 3);
+            g2.fillRoundRect(8, 37, 24, 5, 3, 3);
+
+            // mini cards
+            g2.setColor(p.card);
+            g2.fillRoundRect(48, 12, 36, 20, 5, 5);
+            g2.fillRoundRect(90, 12, 36, 20, 5, 5);
+            g2.fillRoundRect(132, 12, 28, 20, 5, 5);
+            g2.fillRoundRect(48, 40, 112, 36, 5, 5);
+
+            g2.setColor(p.muted);
+            g2.fillRoundRect(54, 18, 18, 4, 2, 2);
+            g2.fillRoundRect(96, 18, 18, 4, 2, 2);
+            g2.fillRoundRect(54, 48, 60, 4, 2, 2);
+            g2.fillRoundRect(54, 58, 80, 4, 2, 2);
+
+            g2.setClip(null);
+
+            // outline
+            if (selected) {
+                g2.setColor(Theme.accent());
+                g2.setStroke(new BasicStroke(3f));
+                g2.drawRoundRect(1, 1, w, h, 12, 12);
+            } else {
+                g2.setColor(Theme.border());
+                g2.setStroke(new BasicStroke(1f));
+                g2.drawRoundRect(1, 1, w, h, 12, 12);
+            }
+
+            // label
+            g2.setFont(Theme.font(Font.BOLD, 12));
+            g2.setColor(Theme.text());
+            FontMetrics fm = g2.getFontMetrics();
+
+            String label = mode.label + (selected ? "  ✓" : "");
+
+            g2.drawString(
+                    label,
+                    (getWidth() - fm.stringWidth(label)) / 2,
+                    h + 22
+            );
+
+            g2.dispose();
+        }
+    }
+
+    /** Round colour choice for the accent colour. */
+    private static class Swatch extends JComponent {
+
+        private final Theme.Accent accent;
+        private final boolean selected;
+        private Runnable onClick = () -> {
+        };
+
+        Swatch(Theme.Accent accent, boolean selected) {
+
+            this.accent = accent;
+            this.selected = selected;
+
+            setPreferredSize(new Dimension(34, 34));
+            setCursor(new Cursor(Cursor.HAND_CURSOR));
+            setToolTipText(accent.label);
+
+            addMouseListener(new MouseAdapter() {
+
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    onClick.run();
+                }
+            });
+        }
+
+        void setOnClick(Runnable r) {
+            onClick = r;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(
+                    RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON
+            );
+
+            if (selected) {
+                g2.setColor(Theme.text());
+                g2.setStroke(new BasicStroke(2f));
+                g2.drawOval(1, 1, getWidth() - 3, getHeight() - 3);
+            }
+
+            g2.setColor(accent.color);
+            g2.fillOval(5, 5, getWidth() - 10, getHeight() - 10);
+
+            if (selected) {
+                g2.setColor(Theme.onColor(accent.color));
+                g2.setStroke(new BasicStroke(2f,
+                        BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                int cx = getWidth() / 2;
+                int cy = getHeight() / 2;
+                g2.drawLine(cx - 4, cy, cx - 1, cy + 3);
+                g2.drawLine(cx - 1, cy + 3, cx + 4, cy - 3);
+            }
+
+            g2.dispose();
+        }
+    }
+
+    /** Bar showing the 60 / 30 / 10 split of the current theme. */
+    private static class RatioBar extends JComponent {
+
+        RatioBar() {
+            setPreferredSize(new Dimension(360, 36));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(
+                    RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON
+            );
+            g2.setRenderingHint(
+                    RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON
+            );
+
+            int w = getWidth();
+            int h = getHeight();
+
+            g2.setClip(new java.awt.geom.RoundRectangle2D.Double(0, 0, w, h, 10, 10));
+
+            int w60 = Math.round(w * 0.6f);
+            int w30 = Math.round(w * 0.3f);
+
+            g2.setColor(Theme.bg());
+            g2.fillRect(0, 0, w60, h);
+            g2.setColor(Theme.secondary());
+            g2.fillRect(w60, 0, w30, h);
+            g2.setColor(Theme.accent());
+            g2.fillRect(w60 + w30, 0, w - w60 - w30, h);
+
+            g2.setFont(Theme.font(Font.BOLD, 11));
+            FontMetrics fm = g2.getFontMetrics();
+            int baseline = (h + fm.getAscent() - fm.getDescent()) / 2;
+
+            g2.setColor(Theme.text());
+            g2.drawString("60%", 12, baseline);
+            g2.setColor(Theme.onSecondary());
+            g2.drawString("30%", w60 + 12, baseline);
+            g2.setColor(Theme.onAccent());
+            g2.drawString("10%", w60 + w30 + 8, baseline);
+
+            g2.setClip(null);
+            g2.setColor(Theme.border());
+            g2.drawRoundRect(0, 0, w - 1, h - 1, 10, 10);
+
+            g2.dispose();
+        }
     }
 
     // =====================================================
@@ -1373,12 +1845,51 @@ public class ProductFrame extends JFrame {
     // VALIDATE AND BUILD PRODUCT OBJECT
     // =====================================================
 
+    // Input limits (keep in step with your table column sizes)
+    private static final int MAX_NAME_LENGTH = 100;
+    private static final int MAX_UNIT_LENGTH = 30;
+    private static final double MAX_PRICE = 10_000_000d;
+    private static final int MAX_QUANTITY = 10_000_000;
+
+    private static boolean containsControlCharacters(String text) {
+
+        for (int i = 0; i < text.length(); i++) {
+
+            if (Character.isISOControl(text.charAt(i))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private Product buildProductFromForm(
             Product existingProduct
     ) {
 
         String name = txtName.getText().trim();
         String unit = txtUnit.getText().trim();
+
+        if (name.length() > MAX_NAME_LENGTH) {
+            throw new IllegalArgumentException(
+                    "Product name must be " + MAX_NAME_LENGTH
+                            + " characters or fewer."
+            );
+        }
+
+        if (unit.length() > MAX_UNIT_LENGTH) {
+            throw new IllegalArgumentException(
+                    "Unit must be " + MAX_UNIT_LENGTH
+                            + " characters or fewer."
+            );
+        }
+
+        if (containsControlCharacters(name)
+                || containsControlCharacters(unit)) {
+            throw new IllegalArgumentException(
+                    "Product name and unit cannot contain control characters."
+            );
+        }
 
         if (name.isEmpty()) {
             throw new IllegalArgumentException(
@@ -1433,9 +1944,11 @@ public class ProductFrame extends JFrame {
             );
         }
 
-        if (!Double.isFinite(price) || price < 0) {
+        if (!Double.isFinite(price) || price < 0
+                || price > MAX_PRICE) {
             throw new IllegalArgumentException(
-                    "Price must be a valid non-negative number."
+                    "Price must be between 0 and "
+                            + (long) MAX_PRICE + "."
             );
         }
 
@@ -1451,9 +1964,10 @@ public class ProductFrame extends JFrame {
             );
         }
 
-        if (quantity < 0) {
+        if (quantity < 0 || quantity > MAX_QUANTITY) {
             throw new IllegalArgumentException(
-                    "Quantity cannot be negative."
+                    "Quantity must be between 0 and "
+                            + MAX_QUANTITY + "."
             );
         }
 
@@ -1517,13 +2031,25 @@ public class ProductFrame extends JFrame {
                 );
             }
 
-        } catch (Exception ex) {
+        } catch (IllegalArgumentException ex) {
 
             JOptionPane.showMessageDialog(
                     this,
                     ex.getMessage(),
                     "Product Validation",
                     JOptionPane.WARNING_MESSAGE
+            );
+
+        } catch (Exception ex) {
+
+            // Internal details stay in the console, not in the dialog
+            ex.printStackTrace();
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "An unexpected error occurred. Nothing was saved.",
+                    "Error",
+                    JOptionPane.ERROR_MESSAGE
             );
         }
     }
@@ -1575,13 +2101,25 @@ public class ProductFrame extends JFrame {
                 );
             }
 
-        } catch (Exception ex) {
+        } catch (IllegalArgumentException ex) {
 
             JOptionPane.showMessageDialog(
                     this,
                     ex.getMessage(),
                     "Product Validation",
                     JOptionPane.WARNING_MESSAGE
+            );
+
+        } catch (Exception ex) {
+
+            // Internal details stay in the console, not in the dialog
+            ex.printStackTrace();
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "An unexpected error occurred. Nothing was saved.",
+                    "Error",
+                    JOptionPane.ERROR_MESSAGE
             );
         }
     }
