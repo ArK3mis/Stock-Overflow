@@ -19,6 +19,11 @@ import javax.swing.plaf.FontUIResource;
  * Text, borders and input fields are neutral tints of the 60% / 30% colours,
  * so the screen never shows more than these three colour families.
  *
+ * "Match accent" (default): the 60% and 30% colours are built from the hue of
+ * the chosen accent, so changing the accent re-tints the whole app while the
+ * accent itself stays the vivid 10% used for important buttons.
+ * "Classic navy": the original fixed navy palette, whatever the accent is.
+ *
  * Settings are saved with java.util.prefs, so they survive restarts.
  */
 public final class Theme {
@@ -55,6 +60,18 @@ public final class Theme {
         Accent(String label, int rgb) {
             this.label = label;
             this.color = new Color(rgb);
+        }
+    }
+
+    /** Where the 60% and 30% colours come from. */
+    public enum Surface {
+        MATCH("Match accent"),
+        CLASSIC("Classic navy");
+
+        public final String label;
+
+        Surface(String label) {
+            this.label = label;
         }
     }
 
@@ -102,23 +119,35 @@ public final class Theme {
         public final Color text;
         public final Color muted;
 
-        Palette(int bg, int card, int secondary, int onSecondary,
-                int onSecondaryMuted, int control, int border,
-                int text, int muted) {
+        Palette(Color bg, Color card, Color secondary, Color onSecondary,
+                Color onSecondaryMuted, Color control, Color border,
+                Color text, Color muted) {
 
-            this.bg = new Color(bg);
-            this.card = new Color(card);
-            this.secondary = new Color(secondary);
-            this.onSecondary = new Color(onSecondary);
-            this.onSecondaryMuted = new Color(onSecondaryMuted);
-            this.control = new Color(control);
-            this.border = new Color(border);
-            this.text = new Color(text);
-            this.muted = new Color(muted);
+            this.bg = bg;
+            this.card = card;
+            this.secondary = secondary;
+            this.onSecondary = onSecondary;
+            this.onSecondaryMuted = onSecondaryMuted;
+            this.control = control;
+            this.border = border;
+            this.text = text;
+            this.muted = muted;
+        }
+
+        private static Palette of(int bg, int card, int secondary, int onSecondary,
+                                  int onSecondaryMuted, int control, int border,
+                                  int text, int muted) {
+
+            return new Palette(
+                    new Color(bg), new Color(card), new Color(secondary),
+                    new Color(onSecondary), new Color(onSecondaryMuted),
+                    new Color(control), new Color(border),
+                    new Color(text), new Color(muted));
         }
     }
 
-    public static final Palette LIGHT = new Palette(
+    /** The original fixed navy palettes (used by "Classic navy"). */
+    private static final Palette CLASSIC_LIGHT = Palette.of(
             0xF3F5F9,   // bg
             0xFFFFFF,   // card
             0x1B2745,   // secondary
@@ -127,10 +156,10 @@ public final class Theme {
             0xE9EDF4,   // control
             0xDCE2EC,   // border
             0x1F2A44,   // text
-            0x6B7690    // muted
+            0x66718B    // muted
     );
 
-    public static final Palette DARK = new Palette(
+    private static final Palette CLASSIC_DARK = Palette.of(
             0x0E1424,   // bg
             0x151D33,   // card
             0x24325A,   // secondary
@@ -141,6 +170,76 @@ public final class Theme {
             0xE7EBF5,   // text
             0x93A0BD    // muted
     );
+
+    /**
+     * Builds the 60% / 30% colours from one hue. Saturation is kept low on
+     * the large surfaces so the vivid accent (the 10%) is what stands out.
+     */
+    private static Palette tinted(boolean dark, float hue) {
+
+        // Warm hues (orange / yellow) turn muddy at low lightness: soften them.
+        float warm = (hue > 0.04f && hue < 0.18f) ? 0.75f : 1f;
+
+        if (dark) {
+            return new Palette(
+                    hsl(hue, 0.34f * warm, 0.085f),   // bg
+                    hsl(hue, 0.28f * warm, 0.125f),   // card
+                    hsl(hue, 0.36f * warm, 0.19f),    // secondary
+                    hsl(hue, 0.30f, 0.96f),           // onSecondary
+                    hsl(hue, 0.28f, 0.74f),           // onSecondaryMuted
+                    hsl(hue, 0.26f * warm, 0.175f),   // control
+                    hsl(hue, 0.24f * warm, 0.25f),    // border
+                    hsl(hue, 0.25f, 0.93f),           // text
+                    hsl(hue, 0.14f, 0.68f));          // muted
+        }
+
+        return new Palette(
+                hsl(hue, 0.30f * warm, 0.955f),       // bg
+                hsl(hue, 0.35f * warm, 0.995f),       // card
+                hsl(hue, 0.42f * warm, 0.17f),        // secondary
+                hsl(hue, 0.30f, 0.98f),               // onSecondary
+                hsl(hue, 0.26f, 0.76f),               // onSecondaryMuted
+                hsl(hue, 0.28f * warm, 0.925f),       // control
+                hsl(hue, 0.22f * warm, 0.865f),       // border
+                hsl(hue, 0.38f, 0.13f),               // text
+                hsl(hue, 0.14f, 0.40f));              // muted
+    }
+
+    private static Color hsl(float hue, float saturation, float lightness) {
+
+        float s = Math.max(0f, Math.min(1f, saturation));
+        float l = Math.max(0f, Math.min(1f, lightness));
+
+        // HSL -> HSB (java.awt.Color understands HSB)
+        float b = l + s * Math.min(l, 1f - l);
+        float sb = b == 0f ? 0f : 2f * (1f - l / b);
+
+        return Color.getHSBColor(hue, sb, b);
+    }
+
+    private static float hueOf(Color c) {
+        return Color.RGBtoHSB(c.getRed(), c.getGreen(), c.getBlue(), null)[0];
+    }
+
+    private static Palette build(Mode m) {
+
+        boolean dark = m == Mode.DARK;
+
+        if (surface == Surface.CLASSIC) {
+            return dark ? CLASSIC_DARK : CLASSIC_LIGHT;
+        }
+
+        return tinted(dark, hueOf(accent.color));
+    }
+
+    private static Palette lightPalette;
+    private static Palette darkPalette;
+
+    /** Rebuilds both palettes after the accent, surface or mode changed. */
+    private static void refreshPalettes() {
+        lightPalette = build(Mode.LIGHT);
+        darkPalette = build(Mode.DARK);
+    }
 
     // =====================================================
     // CURRENT SETTINGS (loaded from disk)
@@ -153,6 +252,11 @@ public final class Theme {
     private static Accent accent = readEnum("accent", Accent.ORANGE);
     private static TextSize textSize = readEnum("textSize", TextSize.MEDIUM);
     private static Density density = readEnum("density", Density.COMFORTABLE);
+    private static Surface surface = readEnum("surface", Surface.MATCH);
+
+    static {
+        refreshPalettes();
+    }
 
     private static <E extends Enum<E>> E readEnum(String key, E fallback) {
 
@@ -192,6 +296,10 @@ public final class Theme {
         return density;
     }
 
+    public static Surface surface() {
+        return surface;
+    }
+
     public static void setMode(Mode value) {
         mode = value;
         save("mode", value);
@@ -201,6 +309,14 @@ public final class Theme {
     public static void setAccent(Accent value) {
         accent = value;
         save("accent", value);
+        refreshPalettes();
+        install();
+    }
+
+    public static void setSurface(Surface value) {
+        surface = value;
+        save("surface", value);
+        refreshPalettes();
         install();
     }
 
@@ -220,6 +336,9 @@ public final class Theme {
         accent = Accent.ORANGE;
         textSize = TextSize.MEDIUM;
         density = Density.COMFORTABLE;
+        surface = Surface.MATCH;
+        refreshPalettes();
+        save("surface", surface);
         save("mode", mode);
         save("accent", accent);
         save("textSize", textSize);
@@ -232,11 +351,12 @@ public final class Theme {
     // =====================================================
 
     public static Palette palette() {
-        return mode == Mode.DARK ? DARK : LIGHT;
+        return palette(mode);
     }
 
+    /** The palette a mode uses with the current accent and surface (for previews). */
     public static Palette palette(Mode m) {
-        return m == Mode.DARK ? DARK : LIGHT;
+        return m == Mode.DARK ? darkPalette : lightPalette;
     }
 
     public static boolean isDark() {
@@ -295,6 +415,20 @@ public final class Theme {
     /** A faint accent wash, used for the selected table row. */
     public static Color accentSoft() {
         return mix(card(), accent.color, isDark() ? 0.28f : 0.18f);
+    }
+
+    // ---- status colours: used ONLY for small status dots (OK / low / out) ----
+
+    public static Color statusOk() {
+        return isDark() ? new Color(0x3DD598) : new Color(0x1E9E6A);
+    }
+
+    public static Color statusWarn() {
+        return isDark() ? new Color(0xF5B942) : new Color(0xC47F00);
+    }
+
+    public static Color statusBad() {
+        return isDark() ? new Color(0xFF6B6B) : new Color(0xD64545);
     }
 
     /** Subtle stripe for alternate table rows. */

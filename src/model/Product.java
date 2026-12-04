@@ -12,6 +12,9 @@ public class Product {
     private double price;
     private int quantity;
     private LocalDate dateAdded;
+    private Double costPrice;          // null = cost not known (profit is not calculated)
+    private int reorderLevel = 10;     // alert when stock reaches this level
+    private boolean archived;
 
     public Product() {}
 
@@ -55,6 +58,19 @@ public class Product {
 
     public LocalDate getDateAdded() { return dateAdded; }
     public void setDateAdded(LocalDate dateAdded) { this.dateAdded = dateAdded; }
+
+    public Double getCostPrice() { return costPrice; }
+    public void setCostPrice(Double costPrice) { this.costPrice = costPrice; }
+
+    public int getReorderLevel() { return reorderLevel; }
+    public void setReorderLevel(int reorderLevel) { this.reorderLevel = reorderLevel; }
+
+    public boolean isArchived() { return archived; }
+    public void setArchived(boolean archived) { this.archived = archived; }
+
+    public boolean isOutOfStock() { return quantity <= 0; }
+
+    public boolean isLowStock() { return quantity > 0 && quantity <= reorderLevel; }
 
     @Override
     public String toString() {

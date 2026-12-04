@@ -4,7 +4,7 @@ import src.ui.LoginFrame; // Import LoginFrame class from the UI package
 
 public class Main { // Main class, program entry point
     public static void main(String[] args) { // Main method, JVM starts here
-        new LoginFrame(); // Creates and shows the login window. Constructor runs automatically
+        javax.swing.SwingUtilities.invokeLater(LoginFrame::new); // Opens the login window on the Swing thread
     }
 }
 

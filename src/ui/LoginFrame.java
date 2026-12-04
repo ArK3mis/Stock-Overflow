@@ -1,7 +1,9 @@
 package src.ui;
 
-import src.db.DatabaseConnection;
-import src.security.PasswordUtil;
+import src.db.SchemaManager;
+import src.security.Session;
+import src.service.ActivityLogger;
+import src.service.AuthService;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -366,80 +368,29 @@ public class LoginFrame extends JFrame {
             }
 
             // =============================================
-            // DATABASE LOOKUP (prepared statement)
+            // CHECK THE ACCOUNT (hashed passwords, roles, disabled accounts)
             // =============================================
 
-            int userId = -1;
-            String storedPassword = null;
+            AuthService.Result result =
+                    new AuthService().authenticate(username, password);
 
-            try (
-                    Connection conn =
-                            DatabaseConnection.getConnection()
-            ) {
+            if (result.status == AuthService.Status.DISABLED) {
 
-                String sql =
-                        "SELECT id, password "
-                        + "FROM users "
-                        + "WHERE username = ?";
+                JOptionPane.showMessageDialog(
+                        this,
+                        "This account has been disabled.\nPlease contact an administrator.",
+                        "Account Disabled",
+                        JOptionPane.WARNING_MESSAGE
+                );
 
-                try (
-                        PreparedStatement ps =
-                                conn.prepareStatement(sql)
-                ) {
+                return;
+            }
 
-                    ps.setString(1, username);
+            if (result.status != AuthService.Status.OK) {
 
-                    try (
-                            ResultSet rs =
-                                    ps.executeQuery()
-                    ) {
+                loginFailed();
 
-                        if (rs.next()) {
-
-                            userId = rs.getInt("id");
-                            storedPassword = rs.getString("password");
-                        }
-                    }
-                }
-
-                // =========================================
-                // PASSWORD CHECK
-                // =========================================
-
-                boolean authenticated;
-                boolean needsUpgrade = false;
-
-                if (storedPassword == null) {
-
-                    // Unknown user: do the same work anyway
-                    PasswordUtil.verifyDummy(password);
-                    authenticated = false;
-
-                } else if (PasswordUtil.isHashed(storedPassword)) {
-
-                    authenticated =
-                            PasswordUtil.verify(password, storedPassword);
-
-                } else {
-
-                    // Old plaintext row: accept once, then upgrade to a hash
-                    authenticated =
-                            PasswordUtil.legacyEquals(password, storedPassword);
-
-                    needsUpgrade = authenticated;
-                }
-
-                if (!authenticated) {
-
-                    loginFailed();
-
-                    return;
-                }
-
-                if (needsUpgrade) {
-
-                    upgradePasswordHash(conn, userId, password);
-                }
+                return;
             }
 
             // =============================================
@@ -449,18 +400,13 @@ public class LoginFrame extends JFrame {
             failedAttempts = 0;
             lockedUntil = 0L;
 
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Welcome, " + username + "!",
-                    "Login Successful",
-                    JOptionPane.INFORMATION_MESSAGE
-            );
+            Session.start(result.user);
+            ActivityLogger.log("LOGIN", "Signed in");
 
-            // Close login window
+            // Close login window and open the application
             dispose();
 
-            // Open product management
-            new ProductFrame();
+            new MainFrame();
 
         } catch (SQLException e) {
 
@@ -479,10 +425,15 @@ public class LoginFrame extends JFrame {
 
         } catch (RuntimeException e) {
 
+            // The upgrade message is written for users; other errors stay generic
+            String message = e instanceof SchemaManager.UpgradeException
+                    ? e.getMessage()
+                    : "Unable to connect to the database.\n"
+                    + "Check your db.properties settings and make sure MySQL is running.";
+
             JOptionPane.showMessageDialog(
                     this,
-                    "Unable to connect to the database.\n"
-                            + "Check your db.properties settings and make sure MySQL is running.",
+                    message,
                     "Database Error",
                     JOptionPane.ERROR_MESSAGE
             );
@@ -522,39 +473,6 @@ public class LoginFrame extends JFrame {
 
         txtPass.setText("");
         txtPass.requestFocus();
-    }
-
-    // =====================================================
-    // UPGRADE OLD PLAINTEXT PASSWORD TO A HASH
-    // =====================================================
-
-    private void upgradePasswordHash(
-            Connection conn,
-            int userId,
-            char[] password
-    ) {
-
-        String sql =
-                "UPDATE users SET password = ? WHERE id = ?";
-
-        try (
-                PreparedStatement ps =
-                        conn.prepareStatement(sql)
-        ) {
-
-            ps.setString(1, PasswordUtil.hash(password));
-            ps.setInt(2, userId);
-            ps.executeUpdate();
-
-        } catch (SQLException e) {
-
-            // Login still works; the hash can be saved on a later login.
-            System.err.println(
-                    "Could not save the password hash for user id "
-                            + userId
-                            + ". Make sure users.password is VARCHAR(255)."
-            );
-        }
     }
 
     // =====================================================

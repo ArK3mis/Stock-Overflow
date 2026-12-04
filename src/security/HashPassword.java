@@ -11,6 +11,7 @@ import java.util.Scanner;
  */
 public class HashPassword {
 
+    @SuppressWarnings("resource") // System.in must stay open
     public static void main(String[] args) {
         char[] password;
         Console console = System.console();
