@@ -35,7 +35,7 @@ from the accent color) or *Classic navy* (fixed neutral navy). Light or dark mod
 | Section | Screens |
 |---|---|
 | Dashboard | Sales overview, sales performance (daily/weekly/monthly chart), inventory overview, top sellers, recent sales |
-| Sales Management | New Sale, Sales History, Receipts (print / PDF), Returns & Refunds |
+| Sales Management | New Sale, Sales History, Receipts (print / PDF), Returns & Refunds (lists every sale from the last 7 days; older sales cannot be refunded) |
 | Inventory Management | Products (archive instead of delete), Categories, Brands, Suppliers, Stock Alerts, Inventory Logs |
 | Reports & Administration | Sales Reports, Export Reports (CSV / PDF), User Management, Activity Logs, Backup & Restore |
 | Settings | Appearance (light/dark, accent, text size, row height), Account, Preferences |

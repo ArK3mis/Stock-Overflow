@@ -189,6 +189,65 @@ public class SaleDAO {
         return list;
     }
 
+    /**
+     * Every sale from the last "days" days (database clock), newest first.
+     * Used by Returns & Refunds so new sales show up without typing a receipt number.
+     * An optional text filter matches the receipt number or cashier.
+     */
+    public List<Sale> withinDays(int days, String text, int limit) throws SQLException {
+
+        List<Sale> list = new ArrayList<>();
+
+        StringBuilder sql = new StringBuilder(
+                "SELECT * FROM sales WHERE sale_date >= (NOW() - INTERVAL ? DAY)");
+
+        boolean hasText = text != null && !text.trim().isEmpty();
+
+        if (hasText) {
+            sql.append(" AND (receipt_no LIKE ? OR cashier_name LIKE ?)");
+        }
+
+        sql.append(" ORDER BY sale_date DESC, id DESC LIMIT ?");
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+
+            int i = 1;
+            ps.setInt(i++, days);
+
+            if (hasText) {
+                String like = ProductDAO.likePattern(text);
+                ps.setString(i++, like);
+                ps.setString(i++, like);
+            }
+
+            ps.setInt(i, limit);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapSale(rs));
+                }
+            }
+        }
+
+        return list;
+    }
+
+    /** True when the sale was made within the last "days" days (database clock). */
+    public boolean isWithinDays(Connection conn, int saleId, int days) throws SQLException {
+
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT 1 FROM sales WHERE id = ? AND sale_date >= (NOW() - INTERVAL ? DAY)")) {
+
+            ps.setInt(1, saleId);
+            ps.setInt(2, days);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     public List<Sale> recent(int limit) throws SQLException {
         Filter f = new Filter();
         f.limit = limit;

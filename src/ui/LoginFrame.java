@@ -241,11 +241,6 @@ public class LoginFrame extends JFrame {
         btnLogin.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
         btnLogin.setPreferredSize(new Dimension(100, 46));
 
-        JLabel lblRegister = Ui.label(
-                "Don't have an account? Register here",
-                Font.PLAIN, 12, Theme.muted()
-        );
-
         card.add(lblTitle);
         card.add(Box.createVerticalStrut(6));
         card.add(lblSubtitle);
@@ -262,7 +257,6 @@ public class LoginFrame extends JFrame {
         card.add(Box.createVerticalStrut(24));
         card.add(btnLogin);
         card.add(Box.createVerticalGlue());
-        card.add(lblRegister);
 
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridx = 0;

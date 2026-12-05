@@ -46,8 +46,14 @@ public class ReturnsPage extends Page {
     private final JPanel viewPanel = Ui.panel(views);
 
     // ---- new return ----
-    private final JTextField txtReceipt = new Ui.PlaceholderField("Receipt number, e.g. SO-20261129-00001", 24);
-    private final JLabel lblSale = Ui.label("Find the sale to return items from.", Font.PLAIN, 13, Theme.muted());
+    private final JTextField txtReceipt = new Ui.PlaceholderField("Search receipt number or cashier", 24);
+    private final JLabel lblSale = Ui.label("Pick a sale from the list to return items from.", Font.PLAIN, 13, Theme.muted());
+    private final Ui.DataTable salesTable = new Ui.DataTable(
+            new String[]{"ID", "Receipt", "Date", "Cashier", "Payment", "Total", "Refunded", "Status"},
+            new int[]{SwingConstants.CENTER, SwingConstants.LEFT, SwingConstants.LEFT, SwingConstants.LEFT,
+                    SwingConstants.LEFT, SwingConstants.RIGHT, SwingConstants.RIGHT, SwingConstants.LEFT});
+    private final JLabel lblListTitle = Ui.label("Sales from the last " + ReturnService.RETURN_WINDOW_DAYS
+            + " days (only these can be refunded)", Font.BOLD, 13, Theme.text());
     private final Ui.DataTable itemTable = new Ui.DataTable(
             new String[]{"ID", "Product", "Bought", "Returned", "Paid", "Return now"},
             new int[]{SwingConstants.CENTER, SwingConstants.LEFT, SwingConstants.CENTER, SwingConstants.CENTER,
@@ -60,6 +66,9 @@ public class ReturnsPage extends Page {
     private final JButton btnProcess = Ui.button("Process refund", Ui.ButtonKind.PRIMARY);
 
     private Sale sale;
+    private boolean withinWindow = true;
+    private boolean updatingList;
+    private boolean quiet;          // true while the page refreshes itself (no repeat pop-ups)
     private final Map<Integer, Integer> chosen = new LinkedHashMap<>();   // sale item id -> qty
     private boolean updatingSpinner;
 
@@ -98,17 +107,37 @@ public class ReturnsPage extends Page {
         itemTable.setWidths(220, 70, 80, 100, 90);
         chkRestock.setSelected(true);
 
-        JButton find = Ui.button("Find sale", Ui.ButtonKind.PRIMARY);
+        salesTable.hideColumn(0);
+        salesTable.setEmptyMessage("No sales in the last " + ReturnService.RETURN_WINDOW_DAYS + " days.");
+        salesTable.setWidths(150, 130, 120, 100, 100, 100, 130);
+
+        JButton find = Ui.button("Search", Ui.ButtonKind.PRIMARY);
+        JButton showAll = Ui.button("Show all", Ui.ButtonKind.SECONDARY);
         find.addActionListener(e -> find());
         txtReceipt.addActionListener(e -> find());
+        showAll.addActionListener(e -> {
+            txtReceipt.setText("");
+            loadRecent(null);
+        });
 
         Ui.Card card = card(new BorderLayout(0, 12), 14);
 
         JPanel top = Ui.column();
-        JPanel findRow = Ui.row(8, txtReceipt, find);
+        JPanel findRow = Ui.row(8, txtReceipt, find, showAll);
         findRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        lblListTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
         lblSale.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JScrollPane salesScroll = Ui.tableScroll(salesTable);
+        salesScroll.setPreferredSize(new Dimension(100, 150));
+        salesScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 150));
+        salesScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+
         top.add(findRow);
+        top.add(Box.createVerticalStrut(10));
+        top.add(lblListTitle);
+        top.add(Box.createVerticalStrut(6));
+        top.add(salesScroll);
         top.add(Box.createVerticalStrut(8));
         top.add(lblSale);
 
@@ -116,7 +145,9 @@ public class ReturnsPage extends Page {
         JPanel qtyRow = Ui.row(8, Ui.label("Quantity to return for the selected item", Font.PLAIN, 12, Theme.muted()), spnQty);
 
         JPanel middle = Ui.panel(new BorderLayout(0, 8));
-        middle.add(Ui.tableScroll(itemTable), BorderLayout.CENTER);
+        JScrollPane itemScroll = Ui.tableScroll(itemTable);
+        itemScroll.setPreferredSize(new Dimension(100, 190));   // always room for several products
+        middle.add(itemScroll, BorderLayout.CENTER);
         middle.add(qtyRow, BorderLayout.SOUTH);
 
         // bottom: reason, refund method, restock, total, button
@@ -158,33 +189,90 @@ public class ReturnsPage extends Page {
             reloadItems(itemId);
         });
 
+        salesTable.getSelectionModel().addListSelectionListener(e -> {
+            if (e.getValueIsAdjusting() || updatingList) return;
+            Object id = salesTable.selectedValue(0);
+            if (id != null && (sale == null || sale.getId() != (Integer) id)) {
+                load((Integer) id);
+            }
+        });
+
         btnProcess.addActionListener(e -> process());
 
-        return card;
+        // On a small window the whole form scrolls instead of squeezing the product table
+        return scrollable(card);
     }
 
+    /**
+     * Search box: an exact receipt number opens that sale straight away (even an old one, which then
+     * shows the "past refund window" notice). Anything else filters the list below.
+     */
     private void find() {
 
-        String number = txtReceipt.getText().trim();
+        String text = txtReceipt.getText().trim();
 
-        if (number.isEmpty()) {
-            Dialogs.warn(this, "Enter the receipt number printed on the customer's receipt.");
+        if (text.isEmpty()) {
+            loadRecent(null);
             return;
         }
 
-        Sale found = Dialogs.query(this, () -> dao.findByReceiptNo(number), null);
+        Sale exact = Dialogs.query(this, () -> dao.findByReceiptNo(text), null);
 
-        if (found == null) {
-            Dialogs.warn(this, "No sale was found with receipt number \"" + number + "\".");
+        if (exact != null) {
+            loadRecent(null);
+            load(exact.getId());
             return;
         }
 
-        load(found.getId());
+        List<Sale> found = loadRecent(text);
+
+        if (found.isEmpty()) {
+            Dialogs.warn(this, "No sale from the last " + ReturnService.RETURN_WINDOW_DAYS
+                    + " days matches \"" + text + "\".");
+        }
+    }
+
+    /** Fills the list with every sale from the last 7 days (optionally filtered by text). */
+    private List<Sale> loadRecent(String text) {
+
+        List<Sale> sales = Dialogs.query(this,
+                () -> dao.withinDays(ReturnService.RETURN_WINDOW_DAYS, text, 500), new ArrayList<Sale>());
+
+        List<Object[]> rows = new ArrayList<>();
+
+        for (Sale s : sales) {
+
+            Ui.Level level = Sale.REFUNDED.equals(s.getStatus()) ? Ui.Level.BAD
+                    : Sale.PARTIALLY_REFUNDED.equals(s.getStatus()) ? Ui.Level.WARN : Ui.Level.OK;
+
+            rows.add(new Object[]{s.getId(), s.getReceiptNo(), s.getSaleDate(), s.getCashierName(),
+                    PaymentMethod.fromDb(s.getPaymentMethod()).label, s.getTotal(), s.getRefundedTotal(),
+                    new Ui.Status(s.getStatusLabel(), level)});
+        }
+
+        updatingList = true;
+        salesTable.setRows(rows);
+
+        if (sale != null) {
+            for (int r = 0; r < salesTable.getRowCount(); r++) {
+                if ((Integer) salesTable.valueAt(r, 0) == sale.getId()) {
+                    salesTable.setRowSelectionInterval(r, r);
+                }
+            }
+        }
+
+        updatingList = false;
+
+        lblListTitle.setText((text == null ? "Sales from the last " : "Matching sales from the last ")
+                + ReturnService.RETURN_WINDOW_DAYS + " days (" + sales.size() + ")  -  only these can be refunded");
+
+        return sales;
     }
 
     private void load(int saleId) {
 
         sale = Dialogs.query(this, () -> dao.findById(saleId), null);
+        withinWindow = ReturnService.isWithinWindow(sale);
         chosen.clear();
 
         if (sale != null) {
@@ -194,6 +282,11 @@ public class ReturnsPage extends Page {
         }
 
         reloadItems(-1);
+
+        if (sale != null && !withinWindow && !quiet) {
+            Dialogs.warn(this, sale.getReceiptNo() + " was sold more than " + ReturnService.RETURN_WINDOW_DAYS
+                    + " days ago, so it can no longer be returned or refunded.");
+        }
     }
 
     private SaleItem item(int id) {
@@ -233,8 +326,9 @@ public class ReturnsPage extends Page {
         } else {
             SaleItem i = item((Integer) itemTable.selectedValue(0));
             int max = i.getReturnableQty();
-            spnQty.setModel(new SpinnerNumberModel((int) chosen.getOrDefault(i.getId(), 0), 0, max, 1));
-            spnQty.setEnabled(max > 0);
+            spnQty.setModel(new SpinnerNumberModel((int) chosen.getOrDefault(i.getId(), 0), 0,
+                    withinWindow ? max : 0, 1));
+            spnQty.setEnabled(max > 0 && withinWindow);
         }
 
         updatingSpinner = false;
@@ -254,18 +348,20 @@ public class ReturnsPage extends Page {
     private void refreshForm() {
 
         if (sale == null) {
-            lblSale.setText("Find the sale to return items from.");
+            lblSale.setText("Pick a sale from the list to return items from.");
         } else {
             lblSale.setText(sale.getReceiptNo() + "  ·  " + Dates.format(sale.getSaleDate()) + "  ·  Total "
-                    + Money.format(sale.getTotal()) + "  ·  " + sale.getStatusLabel());
+                    + Money.format(sale.getTotal()) + "  ·  " + sale.getStatusLabel()
+                    + (withinWindow ? "" : "  ·  PAST THE " + ReturnService.RETURN_WINDOW_DAYS + "-DAY REFUND WINDOW"));
         }
 
         BigDecimal refund = refundTotal();
         lblRefund.setText("Refund: " + Money.format(refund));
-        btnProcess.setEnabled(sale != null && refund.signum() > 0);
+        btnProcess.setEnabled(sale != null && withinWindow && refund.signum() > 0);
         syncSpinner();
 
         setStatus(sale == null ? " "
+                : !withinWindow ? "This sale is outside the refund window."
                 : "Choose how many of each item come back. The refund uses the price actually paid, after any discount.");
     }
 
@@ -303,6 +399,8 @@ public class ReturnsPage extends Page {
         } else {
             load(saleId);     // numbers may have changed
         }
+
+        loadRecent(null);
     }
 
     // -----------------------------------------------------
@@ -347,7 +445,13 @@ public class ReturnsPage extends Page {
 
     @Override
     public void onShow() {
-        if (sale != null) load(sale.getId());
+        loadRecent(null);
+        quiet = true;
+        try {
+            if (sale != null) load(sale.getId());
+        } finally {
+            quiet = false;
+        }
     }
 
     @Override
@@ -355,6 +459,7 @@ public class ReturnsPage extends Page {
         if (argument instanceof Integer) {
             views.show(viewPanel, View.NEW.name());
             load((Integer) argument);
+            loadRecent(null);
         }
     }
 }

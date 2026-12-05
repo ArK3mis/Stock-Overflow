@@ -32,6 +32,15 @@ public class ReturnService {
     private final SaleDAO sales = new SaleDAO();
     private final InventoryLogDAO inventoryLogs = new InventoryLogDAO();
 
+    /** Only sales made within this many days can be returned or refunded. */
+    public static final int RETURN_WINDOW_DAYS = 7;
+
+    /** Quick check for the screen (the real check is repeated inside processReturn). */
+    public static boolean isWithinWindow(Sale sale) {
+        return sale != null && sale.getSaleDate() != null
+                && !sale.getSaleDate().isBefore(java.time.LocalDateTime.now().minusDays(RETURN_WINDOW_DAYS));
+    }
+
     /** Refund for returning "qty" units of a line, using the price actually paid (after discount). */
     public static BigDecimal refundFor(SaleItem item, int qty) {
 
@@ -86,6 +95,11 @@ public class ReturnService {
 
                 if (sale == null) {
                     throw new BusinessException("The original sale could not be found.");
+                }
+
+                if (!sales.isWithinDays(conn, saleId, RETURN_WINDOW_DAYS)) {
+                    throw new BusinessException("This sale is older than " + RETURN_WINDOW_DAYS
+                            + " days, so it can no longer be returned or refunded.");
                 }
 
                 Map<Integer, SaleItem> byId = new HashMap<>();
