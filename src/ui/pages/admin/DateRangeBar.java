@@ -36,10 +36,10 @@ final class DateRangeBar extends JPanel {
 
     DateRangeBar() {
 
-        super(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        super(new FlowLayout(FlowLayout.LEFT, 6, 0));
         setOpaque(false);
 
-        cmbPreset.setPreferredSize(new Dimension(150, 36));
+        cmbPreset.setPreferredSize(new Dimension(132, 36));
         cmbPreset.setSelectedItem(Preset.MONTH30);
         applyPreset();
 

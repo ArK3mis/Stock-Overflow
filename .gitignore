@@ -1,0 +1,7 @@
+bin/
+out/
+db.properties
+*.class
+.idea/
+.vscode/
+*.iml

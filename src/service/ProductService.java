@@ -43,9 +43,6 @@ public class ProductService {
         if (p.getQuantity() < 0 || p.getQuantity() > MAX_QUANTITY) {
             throw new BusinessException("Quantity must be between 0 and " + MAX_QUANTITY + ".");
         }
-        if (p.getCostPrice() != null && (p.getCostPrice() < 0 || p.getCostPrice() > Money.MAX_AMOUNT.doubleValue())) {
-            throw new BusinessException("Cost price must be 0 or more.");
-        }
         if (p.getReorderLevel() < 0 || p.getReorderLevel() > MAX_QUANTITY) {
             throw new BusinessException("Reorder level must be 0 or more.");
         }

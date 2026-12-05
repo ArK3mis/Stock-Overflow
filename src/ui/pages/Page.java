@@ -56,6 +56,13 @@ public abstract class Page extends JPanel {
         add(status, BorderLayout.SOUTH);
     }
 
+    @Override
+    protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        Ui.paintBackdrop(g2, getWidth(), getHeight());
+        g2.dispose();
+    }
+
     protected void setBody(JComponent body) {
         add(body, BorderLayout.CENTER);
     }

@@ -40,7 +40,7 @@ public class SalesReportsPage extends Page {
 
     public SalesReportsPage(Nav nav) {
 
-        super(nav, "Sales Reports", "Revenue, discounts, refunds and profit for any period.");
+        super(nav, "Sales Reports", "Revenue, discounts and refunds for any period.");
 
         cmbType.setPreferredSize(new Dimension(230, 36));
 

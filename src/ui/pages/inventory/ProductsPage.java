@@ -86,7 +86,6 @@ public class ProductsPage extends Page {
     private final JComboBox<Opt> cmbSupplier = new JComboBox<>();
     private final JTextField txtUnit = new Ui.PlaceholderField("e.g. Piece", 8);
     private final JTextField txtPrice = new Ui.PlaceholderField("0.00", 8);
-    private final JTextField txtCost = new Ui.PlaceholderField("Optional", 8);
     private final JTextField txtReorder = new Ui.PlaceholderField("10", 6);
     private final JTextField txtQty = new Ui.PlaceholderField("0", 6);
     private final JTextField lblDate = new JTextField(LocalDate.now().toString());
@@ -104,15 +103,9 @@ public class ProductsPage extends Page {
 
         super(nav, "Products", "Manage your products, prices and stock levels.");
 
-        String[] cols = canEdit
-                ? new String[]{"ID", "Product", "Category", "Brand", "Supplier", "Unit", "Price", "Cost", "Stock", "Added"}
-                : new String[]{"ID", "Product", "Category", "Brand", "Supplier", "Unit", "Price", "Stock", "Added"};
+        String[] cols = {"ID", "Product", "Category", "Brand", "Supplier", "Unit", "Price", "Stock", "Added"};
 
-        int[] aligns = canEdit
-                ? new int[]{SwingConstants.CENTER, SwingConstants.LEFT, SwingConstants.LEFT, SwingConstants.LEFT,
-                SwingConstants.LEFT, SwingConstants.LEFT, SwingConstants.RIGHT, SwingConstants.RIGHT,
-                SwingConstants.LEFT, SwingConstants.LEFT}
-                : new int[]{SwingConstants.CENTER, SwingConstants.LEFT, SwingConstants.LEFT, SwingConstants.LEFT,
+        int[] aligns = {SwingConstants.CENTER, SwingConstants.LEFT, SwingConstants.LEFT, SwingConstants.LEFT,
                 SwingConstants.LEFT, SwingConstants.LEFT, SwingConstants.RIGHT, SwingConstants.LEFT,
                 SwingConstants.LEFT};
 
@@ -121,11 +114,7 @@ public class ProductsPage extends Page {
         table.setEmptyMessage("No products found.");
 
         // Give the product name room (widths are for the visible columns)
-        if (canEdit) {
-            table.setWidths(190, 110, 90, 130, 70, 110, 100, 125, 100);
-        } else {
-            table.setWidths(190, 110, 90, 130, 70, 110, 125, 100);
-        }
+        table.setWidths(210, 120, 100, 140, 80, 120, 130, 120);
 
         if (canEdit) {
             addAction(new Ui.Segmented<>(View.values(), View.ACTIVE, 90, v -> {
@@ -193,7 +182,6 @@ public class ProductsPage extends Page {
         grid.add(Ui.field("SUPPLIER", withPlus(cmbSupplier, Kind.SUPPLIER)));
         grid.add(Ui.field("UNIT", txtUnit));
         grid.add(Ui.field("PRICE (PHP)", txtPrice));
-        grid.add(Ui.field("COST PRICE (OPTIONAL)", txtCost));
         grid.add(Ui.field("REORDER LEVEL", txtReorder));
         grid.add(Ui.field("QUANTITY", txtQty));
         Ui.styleField(lblDate);
@@ -274,7 +262,7 @@ public class ProductsPage extends Page {
         btnRestore.setEnabled(has);
 
         for (JComponent c : new JComponent[]{txtName, cmbCategory, cmbBrand, cmbSupplier, txtUnit, txtPrice,
-                txtCost, txtReorder, txtQty}) {
+                txtReorder, txtQty}) {
             c.setEnabled(!archivedView);
         }
     }
@@ -284,7 +272,6 @@ public class ProductsPage extends Page {
         txtName.setText("");
         txtUnit.setText("");
         txtPrice.setText("");
-        txtCost.setText("");
         txtReorder.setText("10");
         txtQty.setText("");
         lblDate.setText(LocalDate.now().toString());
@@ -313,7 +300,6 @@ public class ProductsPage extends Page {
             txtName.setText(selected.getName());
             txtUnit.setText(selected.getUnit());
             txtPrice.setText(Money.plain(Money.of(selected.getPrice())));
-            txtCost.setText(selected.getCostPrice() == null ? "" : Money.plain(Money.of(selected.getCostPrice())));
             txtReorder.setText(String.valueOf(selected.getReorderLevel()));
             txtQty.setText(String.valueOf(selected.getQuantity()));
             lblDate.setText(String.valueOf(selected.getDateAdded()));
@@ -362,15 +348,6 @@ public class ProductsPage extends Page {
             return null;
         }
 
-        BigDecimal cost = null;
-        if (!txtCost.getText().trim().isEmpty()) {
-            cost = Money.parse(txtCost.getText());
-            if (cost == null) {
-                Dialogs.warn(this, "Enter a valid cost price, or leave it empty if unknown.");
-                return null;
-            }
-        }
-
         Integer qty = Validation.parseInt(txtQty.getText().trim().isEmpty() ? "0" : txtQty.getText(),
                 0, ProductService.MAX_QUANTITY);
         if (qty == null) {
@@ -392,7 +369,7 @@ public class ProductsPage extends Page {
         p.setSupplierId(((Opt) cmbSupplier.getSelectedItem()).id);
         p.setUnit(txtUnit.getText().trim());
         p.setPrice(price.doubleValue());
-        p.setCostPrice(cost == null ? null : cost.doubleValue());
+        p.setCostPrice(selected == null ? null : selected.getCostPrice()); // no longer edited here; kept as it was
         p.setQuantity(qty);
         p.setReorderLevel(reorder);
         p.setDateAdded(LocalDate.now());
@@ -536,16 +513,9 @@ public class ProductsPage extends Page {
 
             BigDecimal price = Money.of(p.getPrice());
 
-            if (canEdit) {
-                rows.add(new Object[]{p.getId(), p.getName(), categoryNames.getOrDefault(p.getCategoryId(), ""),
-                        brandNames.getOrDefault(p.getBrandId(), ""), supplierNames.getOrDefault(p.getSupplierId(), ""),
-                        p.getUnit(), price, p.getCostPrice() == null ? null : Money.of(p.getCostPrice()),
-                        stock, p.getDateAdded()});
-            } else {
-                rows.add(new Object[]{p.getId(), p.getName(), categoryNames.getOrDefault(p.getCategoryId(), ""),
-                        brandNames.getOrDefault(p.getBrandId(), ""), supplierNames.getOrDefault(p.getSupplierId(), ""),
-                        p.getUnit(), price, stock, p.getDateAdded()});
-            }
+            rows.add(new Object[]{p.getId(), p.getName(), categoryNames.getOrDefault(p.getCategoryId(), ""),
+                    brandNames.getOrDefault(p.getBrandId(), ""), supplierNames.getOrDefault(p.getSupplierId(), ""),
+                    p.getUnit(), price, stock, p.getDateAdded()});
 
             units += p.getQuantity();
             value = value.add(price.multiply(BigDecimal.valueOf(p.getQuantity())));

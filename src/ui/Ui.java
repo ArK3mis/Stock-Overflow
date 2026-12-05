@@ -105,7 +105,7 @@ public final class Ui {
         }
 
         public Card(LayoutManager layout) {
-            this(layout, 16, false);
+            this(layout, 18, true);
         }
 
         @Override
@@ -115,21 +115,66 @@ public final class Ui {
             quality(g2);
 
             int w = getWidth() - 1;
-            int h = getHeight() - 1;
+            int h = getHeight() - 4;
+            boolean dark = Theme.isDark();
 
-            Color fill = glass
-                    ? Theme.alpha(Theme.card(), Theme.isDark() ? 228 : 236)
-                    : Theme.card();
+            // soft shadow under the glass
+            for (int i = 3; i >= 1; i--) {
+                g2.setColor(new Color(0, 0, 0, (dark ? 26 : 9) * (4 - i) / 2));
+                g2.fillRoundRect(i - 1, i + 1, w - 2 * (i - 1), h, arc, arc);
+            }
 
-            g2.setColor(fill);
+            // frosted body: translucent, lighter at the top
+            Color top = Theme.alpha(Theme.card(), dark ? 175 : 205);
+            Color bottom = Theme.alpha(Theme.card(), dark ? 135 : 150);
+            g2.setPaint(new GradientPaint(0, 0, top, 0, h, bottom));
             g2.fillRoundRect(0, 0, w, h, arc, arc);
 
-            g2.setColor(Theme.border());
+            // light sheen across the upper part, like a reflection on glass
+            Shape clip = g2.getClip();
+            g2.clip(new java.awt.geom.RoundRectangle2D.Float(0, 0, w, h, arc, arc));
+            g2.setPaint(new GradientPaint(0, 0, new Color(255, 255, 255, dark ? 22 : 90),
+                    0, Math.min(h, 90), new Color(255, 255, 255, 0)));
+            g2.fillRect(0, 0, w, Math.min(h, 90));
+            g2.setClip(clip);
+
+            // thin bright edge, brighter on top than at the bottom
+            g2.setPaint(new GradientPaint(0, 0, new Color(255, 255, 255, dark ? 80 : 230),
+                    0, h, Theme.alpha(Theme.border(), dark ? 160 : 190)));
             g2.drawRoundRect(0, 0, w, h, arc, arc);
 
             g2.dispose();
             super.paintComponent(g);
         }
+
+        @Override
+        public Insets getInsets() {
+            Insets in = super.getInsets();
+            return new Insets(in.top, in.left, in.bottom + 4, in.right);
+        }
+    }
+
+    /** The colorful, soft background that the glass cards sit on. It follows the accent color. */
+    public static void paintBackdrop(Graphics2D g, int w, int h) {
+
+        quality(g);
+        g.setColor(Theme.bg());
+        g.fillRect(0, 0, w, h);
+
+        boolean dark = Theme.isDark();
+        Color a = Theme.accent();
+        Color b = Theme.mix(a, dark ? new Color(120, 90, 255) : new Color(255, 140, 200), 0.55f);
+
+        blob(g, w, h, w * 0.08f, h * 0.02f, Math.max(w, h) * 0.55f, Theme.alpha(a, dark ? 70 : 62));
+        blob(g, w, h, w * 0.95f, h * 0.30f, Math.max(w, h) * 0.50f, Theme.alpha(b, dark ? 55 : 48));
+        blob(g, w, h, w * 0.45f, h * 1.05f, Math.max(w, h) * 0.55f, Theme.alpha(a, dark ? 48 : 40));
+    }
+
+    private static void blob(Graphics2D g, int w, int h, float cx, float cy, float r, Color c) {
+
+        g.setPaint(new java.awt.RadialGradientPaint(cx, cy, r, new float[]{0f, 1f},
+                new Color[]{c, Theme.alpha(c, 0)}));
+        g.fillRect(0, 0, w, h);
     }
 
     // =====================================================
